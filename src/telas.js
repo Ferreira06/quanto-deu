@@ -63,7 +63,23 @@ function corLoja(k){
 }
 const ponto=k=>`<span class="ponto" style="background:${corLoja(k)}" aria-hidden="true"></span>`;
 // uma coluna por compra, em pixels reais (o texto não aumenta junto com a tela)
-function grafico(todas){
+// qual produto foi cada compra: nome na nota, tamanho da embalagem e preço pago
+const medida=(v,u)=>v<1&&/^(kg|l)$/i.test(u)?`${qtd(v*1000)} ${u.toLowerCase()==="kg"?"g":"ml"}`:`${qtd(v)} ${u}`;
+function detalheCompra(c){
+  const it=c.it,cada=it.t/it.q;
+  if(it.u==="KG")return {nome:it.n,info:`${qtd(it.q)} kg a ${brl(cada)}/kg = ${brl(it.t)}`};
+  const e=embalagem(limpo(it.n));
+  return {nome:it.n,info:[e?`Embalagem de ${medida(e.v,e.u)}`:"Tamanho não informado na nota",`${qtd(it.q)} × ${brl(cada)}`,e?`${brl(cada/e.v)}/${e.u}`:""].filter(Boolean).join(" · ")};
+}
+const linhaDet=c=>{const d=detalheCompra(c);return `<div class="item-det"><b>${esc(d.nome)}</b><span class="mut">${esc(d.info)}</span></div>`};
+let pontos=[];
+function verPonto(g){
+  const alvo=$("#pontodet");if(!g||!alvo)return;
+  alvo.innerHTML=pontos[g.dataset.i]||"";
+  g.parentNode.querySelectorAll("g.sel").forEach(x=>x.classList.remove("sel"));g.classList.add("sel");
+}
+for(const ev of ["mouseover","focusin","click"])document.addEventListener(ev,e=>verPonto(e.target.closest?.(".graf g[data-i]")));
+function grafico(todas,compras){
   const c=todas.filter(x=>!perGraf||idade(x.data)<=perGraf);
   const botoes=`<p class="row" style="justify-content:flex-start">${[[90,"90 dias"],[365,"1 ano"],[0,"Tudo"]].map(([v,r])=>`<button data-per="${v}" class="${v===perGraf?"pri":""}">${r}</button>`).join("")}</p>`;
   if(!c.length)return botoes+'<p class="mut">Sem compras neste período.</p>';
@@ -73,18 +89,21 @@ function grafico(todas){
   const pts=c.map((x,i)=>`${X(i)},${Y(x.pu)}`).join(" "),menor=c[v.indexOf(mi)],ult=c.at(-1),ant=c.at(-2);
   let resumo="Só uma compra neste período.";
   if(ant){const d=ult.pu/ant.pu-1;resumo=Math.abs(ult.pu-ant.pu)<.005?"Mesmo preço da compra anterior.":`<span class="${d>0?"bad":"good"}">${d>0?"▲ Subiu":"▼ Caiu"} ${brl(Math.abs(ult.pu-ant.pu))} (${Math.abs(d*100).toFixed(0)}%)</span> desde a compra anterior.`}
+  pontos=c.map(x=>`<p><b>${dt(x.data)} · ${esc(x.loja)}</b> <span class="mut">no gráfico: ${brl(x.pu)}</span></p>${compras.filter(y=>y.n.id===x.n.id).map(linhaDet).join("")}`);
   const curto=n=>n.length>11?n.slice(0,10)+"…":n;
   return botoes+`<p>${resumo}<br><span class="mut">Menor preço: ${brl(mi)} em ${esc(menor.loja)}, ${dt(menor.data)}.</span></p>
   <div class="graf"><svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histórico de preço">
   <line class="mediana" x1="0" x2="${W}" y1="${Y(md)}" y2="${Y(md)}"/>
   <polyline points="${pts}"/>
-  ${c.map((x,i)=>`<g><title>${dt(x.data)} · ${esc(x.loja)} · ${brl(x.pu)}</title>
+  ${c.map((x,i)=>`<g data-i="${i}" tabindex="0" class="${i===c.length-1?"sel":""}" aria-label="${dt(x.data)}, ${esc(x.loja)}, ${brl(x.pu)}">
+  <rect x="${X(i)-passo/2}" y="0" width="${passo}" height="${H}" fill="transparent"/>
   <line class="guia" x1="${X(i)}" x2="${X(i)}" y1="${Y(x.pu)}" y2="200"/>
   <circle cx="${X(i)}" cy="${Y(x.pu)}" r="7" fill="${corLoja(x.lk)}"/>
   <text class="preco ${x.pu===mi&&ma>mi?"min":""}" x="${X(i)}" y="${Y(x.pu)-15}">${brl(x.pu)}</text>
   <text x="${X(i)}" y="219">${dt(x.data).slice(0,5)}/${x.data.slice(2,4)}</text>
   <text x="${X(i)}" y="237">${esc(curto(x.loja))}</text></g>`).join("")}</svg></div>
-  <p class="mut">Linha tracejada: mediana (${brl(md)}).</p>`;
+  <p class="mut">Linha tracejada: mediana (${brl(md)}). Passe o mouse ou toque em um ponto para ver o produto.</p>
+  <div id="pontodet" aria-live="polite">${pontos.at(-1)}</div>`;
 }
 // com muitas compras o gráfico rola de lado e começa nas mais recentes
 const rolarGrafico=()=>{const g=$(".graf");if(g)g.scrollLeft=g.scrollWidth};
@@ -99,11 +118,11 @@ function telaProduto(){
   <div class="kpi"><small>Mediana histórica</small><b>${brl(p.mediana)}</b><small>por ${p.un}</small></div>
   <div class="kpi"><small>Menor / maior</small><b>${brl(Math.min(...v))}</b><small>até ${brl(Math.max(...v))}</small></div>
   <div class="kpi"><small>Comprado</small><b>${qtd(p.q)} ${p.un}</b><small>${p.vezes} nota(s) · ${brl(p.gasto)}</small></div></div>
-  <div class="panel"><h3>Preço ao longo do tempo</h3>${grafico(p.porNota)}</div>
+  <div class="panel"><h3>Preço ao longo do tempo</h3>${grafico(p.porNota,p.compras)}</div>
   <div class="panel"><h3>Preço recente por mercado</h3><p class="mut">Base: ${p.recentes.length} de ${p.lojas.size} mercado(s) com preço nos últimos ${janela()} dias (${(p.recentes.length/p.lojas.size*100).toFixed(0)}%).${p.misto?" Este produto mistura compras por peso e por unidade; separe-as para comparar.":""}</p>
   ${p.recentes.map((l,i)=>`<div class="li"><div class="prod">${ponto(l.lk)}${esc(l.loja)}</div>${i===0&&p.recentes[1]?.pu>l.pu+0.005?'<span class="tagp">menor</span>':""}<span>${brl(l.pu)}/${p.un}<div class="mut">${situa(l)}</div></span></div>`).join("")}
   ${[...p.lojas].filter(([k])=>!p.recentes.some(l=>l.lk===k)).map(([,l])=>`<p class="mut">${esc(l.loja)}: ${p.misto?"não comparado":"desatualizado"}, última compra em ${dt(l.ult)}</p>`).join("")}</div>
-  <div class="panel"><h3>Compras</h3><table>${[...p.compras].reverse().map(c=>`<tr><td><a href="#notas" data-nota="${esc(c.n.id)}">${dt(c.data)}</a> · ${ponto(c.lk)}${esc(c.loja)}</td><td class="n">${qtd(c.q)} × ${brl(c.pu)}${c.it.d?`<div class="mut">sem desconto ${brl((c.t+c.it.d)/c.q)}</div>`:""}</td><td class="n">${brl(c.t)}</td></tr>`).join("")}</table></div></div>
+  <div class="panel"><h3>Compras</h3><table>${[...p.compras].reverse().map(c=>`<tr><td><a href="#notas" data-nota="${esc(c.n.id)}">${dt(c.data)}</a> · ${ponto(c.lk)}${esc(c.loja)}${linhaDet(c)}</td><td class="n">${qtd(c.q)} × ${brl(c.pu)}${c.it.d?`<div class="mut">sem desconto ${brl((c.t+c.it.d)/c.q)}</div>`:""}</td><td class="n">${brl(c.t)}</td></tr>`).join("")}</table></div></div>
   <div id="conf" ${confAberto?"":"hidden"}>
   <section class="panel"><h3>Dados do produto</h3>
   <label class="campo">Nome<input id="pnome" value="${esc(p.titulo)}"></label>
