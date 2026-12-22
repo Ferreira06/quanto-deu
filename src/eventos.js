@@ -1,6 +1,7 @@
+let rolagem=0; // altura da lista de produtos antes de abrir um deles
 document.addEventListener("click",e=>{
   const t=e.target.closest("button,a");if(!t)return;
-  if(t.dataset.prod!==undefined){sel=t.dataset.prod;confAberto=false;aba()==="produtos"?render():location.hash="produtos";scrollTo(0,0)}
+  if(t.dataset.prod!==undefined){rolagem=aba()==="produtos"&&!sel?scrollY:0;sel=t.dataset.prod;confAberto=false;aba()==="produtos"?render():location.hash="produtos";scrollTo(0,0)}
   else if(t.dataset.nota!==undefined){e.preventDefault();notaSel=t.dataset.nota;aba()==="notas"?render():location.hash="notas";scrollTo(0,0)}
   else if(t.closest("#nav")){sel=notaSel=null;if(t.getAttribute("href")===location.hash)render()}
   else if(t.id==="vermais"){limite+=30;$("#tb").innerHTML=linhasProdutos()}
@@ -12,7 +13,7 @@ document.addEventListener("click",e=>{
   else if(t.dataset.volta!==undefined){const [tipo,k]=JSON.parse(t.dataset.volta);delete cfg[tipo][k];gravarCfg()}
   else if(t.dataset.cor!==undefined){cfg.cor=t.dataset.cor;gravarCfg()}
   else if(t.id==="urlfoto"){const u=$("#url").value.trim();if(/^https:\/\//.test(u))gravarFoto(sel,u);else $("#url").value="",$("#url").placeholder="O endereço precisa começar com https://"}
-  else if(t.id==="voltar"){sel=null;render()}
+  else if(t.id==="voltar"){sel=null;render();scrollTo(0,rolagem)}
   else if(t.id==="voltarN"){notaSel=null;confirma=null;render()}
   else if(t.id==="apagar"){if(confirma===notaSel){const id=notaSel;notaSel=confirma=null;apagarNota(id)}else{confirma=notaSel;render()}}
   else if(t.dataset.add!==undefined)addProduto(t.dataset.add);
