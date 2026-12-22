@@ -43,7 +43,7 @@ function fazerJuntar(){
   const P=produtos(notas),m=P.filter(p=>p.k===jBase||jSel.has(p.k));if(m.length<2)return;
   if(diferencas(m).length&&!jAviso){jAviso="1";const n=$("#jnome").value;atualizarJuntar();$("#jnome").value=n;return}
   const base=m.find(p=>p.k===jBase)||m.find(p=>p.k===[...jSel][0]),x=[...base.ids][0],nome=$("#jnome").value.trim();
-  cfg.unir=[...(cfg.unir||[]),...m.flatMap(p=>[...p.ids]).filter(i=>i!==x).map(i=>({a:x,b:i,k:base.k}))];
+  cfg.unir=[...(cfg.unir||[]),...m.flatMap(p=>[...p.ids]).filter(i=>i!==x).map(i=>({a:x,b:i,k:base.k,t:Date.now()}))];
   if(nome)cfg.titulos[base.k]=nome;
   for(const p of m)if(p!==base){delete cfg.titulos[p.k];if(!fotos[base.k]&&fotos[p.k])gravarFoto(base.k,fotos[p.k])}
   const naTelaDoProduto=!!jBase;zerarJuntar();jBase=null;
@@ -59,7 +59,7 @@ function filaFotos(){
   if(!p)return '<div class="panel"><p>Todos os produtos têm foto.</p></div>';
   return `<div class="panel"><h3>${F.length} produto(s) sem foto</h3>${lkProd(p,"<br>"+esc([...p.origs].join(" · ")))}
   <p><a class="btn pri" href="${esc(linkGoogle(p))}" target="_blank" rel="noopener">1. Abrir no Google Imagens</a></p>
-  <p>2. Clique com o botão direito na imagem, escolha <b>Copiar imagem</b>, volte aqui e aperte <b>Ctrl+V</b>.</p>
+  <p>${celular()?"2. Toque e segure a imagem, escolha <b>Baixar imagem</b>, volte aqui e toque em <b>Enviar arquivo</b>.":"2. Clique com o botão direito na imagem, escolha <b>Copiar imagem</b>, volte aqui e aperte <b>Ctrl+V</b>."}</p>
   <div class="row" style="justify-content:flex-start"><label class="btn">Enviar arquivo<input type="file" id="filafoto" accept="image/*" hidden></label><button data-pula="1">Pular</button></div><p class="mut" id="colaraviso"></p></div>`;
 }
 async function colarFoto(e){
@@ -91,9 +91,10 @@ function telaJuntar(){
   const fam=cfg.familias||{},V=S.filter(x=>!(fam[x.a.k]&&fam[x.a.k]===fam[x.b.k]));
   if(sugOrd==="az")V.sort((a,b)=>a.a.titulo.localeCompare(b.a.titulo,"pt-BR"));else V.sort((a,b)=>b.v-a.v||b.outro-a.outro);
   const P=produtos(notas),outros=P.filter(p=>p.cat==="Outros");
-  const feitas=[...new Set((cfg.unir||[]).map(j=>j.k))].map(k=>["unir",k,"Juntado: "+k]).concat(
-    Object.entries(cfg.nomes).filter(([a,b])=>a!==b).map(([a,b])=>["nome",a,`Juntado: ${a} com ${b}`]),
-    (cfg.separar||[]).map(c=>["sep",c,"Separado: "+c.slice(2)]),Object.entries(fam).map(([k,f])=>["fam",k,`Família ${f}: ${k}`]));
+  const nm=nomeador();
+  const feitas=[...new Set((cfg.unir||[]).map(j=>j.k))].map(k=>["unir",k,"Juntado: "+nm(k)]).concat(
+    Object.entries(cfg.nomes).filter(([a,b])=>a!==b).map(([a,b])=>["nome",a,`Juntado: ${nm(a)} com ${nm(b)}`]),
+    (cfg.separar||[]).map(c=>["sep",c,"Separado: "+nm(c)]),Object.entries(fam).map(([k,f])=>["fam",k,`Família ${f}: ${nm(k)}`]));
   const rever=P.filter(p=>!p.sacola&&p.vezes>1).map(p=>({p,m:[p.recusado&&`nome do Open Food Facts recusado (“${p.recusado}”)`,[...p.origs].some(o=>o===p.titulo.toUpperCase())&&"nome ainda como na nota",!fotos[p.k]&&"sem foto",/gstatic\.com/.test(fotos[p.k]||"")&&"foto de miniatura do Google, pode sumir"].filter(Boolean)})).concat(
     P.filter(p=>p.recusado&&p.vezes<2).map(p=>({p,m:[`nome do Open Food Facts recusado (“${p.recusado}”)`]}))).filter(x=>x.m.length&&cfg.conferido?.[x.p.k]!==x.m.join()).sort((a,b)=>!!b.p.recusado-!!a.p.recusado||b.p.vezes-a.p.vezes);
   const fila=rever.length?`<details class="panel" id="fila"><summary>Nomes e fotos a conferir: ${rever.length}</summary>${rever.slice(0,20).map(({p,m})=>`<div class="li">${lkProd(p,"<br>"+esc(m.join(" · ")))}<button data-ok-nome="${esc(JSON.stringify([p.k,m.join()]))}">Está certo</button></div>`).join("")}</details>`:"";
@@ -159,8 +160,10 @@ function custos(mapa){
   <h3>Dividir a compra</h3>${div}<p><label>Custo da 2ª viagem R$ <input id="viagem" type="number" min="0" value="${cfg.viagem??""}"></label></p><p><label>Economia mínima R$ <input id="ecoMin" type="number" min="0" value="${cfg.ecoMin??""}"></label></p></div>`;
 }
 function telaLista(){
-  if(modoMercado){const m=new Map(produtos(notas).map(p=>[p.k,p]));
-    return `<div class="panel mercado"><button id="modo">Sair do modo mercado</button>${[...cfg.lista].sort((a,b)=>a.ok-b.ok).map(i=>`<label class="li ${i.ok?"ok":""}"><input type="checkbox" data-ok="${esc(i.id)}" ${i.ok?"checked":""}><span>${esc(m.get(atual(i.k))?.titulo||i.nome)} · ${qtd(i.q)}</span></label>`).join("")||"<p>A lista está vazia.</p>"}</div>`}
+  if(modoMercado){
+    const m=new Map(produtos(notas).map(p=>[p.k,p])),G=new Map(),feitos=cfg.lista.filter(i=>i.ok).length;
+    for(const i of [...cfg.lista].sort((a,b)=>a.ok-b.ok)){const p=m.get(atual(i.k)),c=p?.cat||"Outros";if(!G.has(c))G.set(c,[]);G.get(c).push({i,p})}
+    return `<div class="panel mercado"><button id="modo">Sair do modo mercado</button><h2>${feitos} de ${cfg.lista.length}</h2>${[...G].sort((a,b)=>a[1].every(x=>x.i.ok)-b[1].every(x=>x.i.ok)||CATS.indexOf(a[0])-CATS.indexOf(b[0])).map(([c,l])=>`<h3>${c}</h3>${l.map(({i,p})=>`<label class="li ${i.ok?"ok":""}"><input type="checkbox" data-ok="${esc(i.id)}" ${i.ok?"checked":""}><span>${esc(p?.titulo||i.nome)} · ${qtd(i.q)} ${p?p.un:"un"}</span></label>`).join("")}`).join("")||"<p>A lista está vazia.</p>"}</div>`}
   const P=produtos(notas),mapa=new Map(P.map(p=>[p.k,p])),G=new Map();let total=0,com=0,sem=0,de="",ate="";
   for(const i of cfg.lista){
     const p=efetivo(i.k&&mapa.get(atual(i.k)),i,mapa),l=p&&p.recentes[0],g=l?l.loja:"Sem preço recente",v=l?l.pu*i.q:0;
@@ -169,7 +172,7 @@ function telaLista(){
   }
   return `<p><button class="pri" id="modo">Modo mercado</button></p><div class="panel"><div class="row"><h2>Lista de compras</h2><span>Estimativa <b>${brl(total)}</b></span></div>
   ${com+sem?`<p class="mut">Menor preço recente de cada item. Base: ${com} de ${com+sem} item(ns), cobertura ${(com/(com+sem)*100).toFixed(0)}%${de?`, preços de ${dt(de)} a ${dt(ate)}`:""}.</p>`:""}
-  <p class="row" style="justify-content:flex-start"><input id="novo" placeholder="Escreva um item" aria-label="Novo item"><button class="pri" id="addlivre">Adicionar</button></p>
+  <p class="row" style="justify-content:flex-start"><input id="novo" list="dlprod" autocomplete="off" placeholder="Escreva um item" aria-label="Novo item"><button class="pri" id="addlivre">Adicionar</button></p><datalist id="dlprod">${P.filter(p=>!p.sacola).map(p=>`<option value="${esc(p.titulo)}">`).join("")}</datalist>
   ${[...G].map(([g,l])=>`<h3 style="margin-top:14px">${l[0].p?.recentes[0]?ponto(l[0].p.recentes[0].lk):""}${esc(g)}</h3>${l.map(({i,p,v})=>`<div class="li item ${i.ok?"ok":""}"><label class="toque"><input type="checkbox" data-ok="${esc(i.id)}" id="ok-${esc(i.id)}" ${i.ok?"checked":""} aria-label="Comprado"></label>
   <div class="prod">${p?thumb(p):""}<div>${esc(p?p.titulo:i.nome)}<div class="mut">${p?esc(p.det):""}${p?.recentes[0]?" · preço de "+dt(p.recentes[0].data):""}${p?.recentes[0]?.sub?" · substituto: "+esc(p.recentes[0].sub):""}</div>${p&&cfg.familias?.[p.k]?`<label class="mut"><input type="checkbox" data-sub="${esc(i.id)}" ${i.sub?"checked":""}> aceito substitutos (${esc(cfg.familias[p.k])})</label>`:""}</div></div>
   <label class="qt"><input type="number" min="0" step="any" data-qt="${esc(i.id)}" id="qt-${esc(i.id)}" value="${+i.q||0}"> ${p?p.un:"un"}</label><span>${v?brl(v):""}</span><button data-tira="${esc(i.id)}" aria-label="Remover">✕</button></div>`).join("")}`).join("")||'<p class="mut">A lista está vazia. Adicione um item ou use as sugestões abaixo.</p>'}
@@ -185,6 +188,7 @@ function resultadoImport(){
   const novas=ok.filter(l=>!l.ja).length;
   return `<div class="panel" id="logs">${ok.length?`<h2>✓ ${ok.length} nota(s) importada(s)</h2><p class="mut">${novas} nova(s) · ${ok.length-novas} atualizada(s) · ${erros.length} para conferir</p>`:""}
   ${erros.map(l=>`<div class="msg">⚠️ ${esc(l.t)}</div>`).join("")}${outros.map(l=>`<p>${esc(l.t)}</p>`).join("")}
+  ${novas?`<p><button class="pri" data-revisar="${esc(JSON.stringify(ok.filter(l=>!l.ja).map(l=>l.nota.id)))}">Revisar os produtos novos</button></p>`:""}
   ${ok.length?`<details ${ok.length<4?"open":""}><summary>Ver notas</summary>${ok.map(({nota:n,ja})=>`<a class="linha" href="#notas" data-nota="${esc(n.id)}"><span><b>${esc(loja(n))}</b><small>${dt(n.data)} · ${n.itens.length} itens · ${ja?"atualizada":"nova"}</small></span><b>${brl(n.total)}</b></a>`).join("")}</details>`:""}</div>`;
 }
 function telaAdicionar(){
@@ -197,7 +201,7 @@ function telaAdicionar(){
 }
 
 function juntar(a,b,nome){
-  const x=[...a.ids][0];cfg.unir=[...(cfg.unir||[]),...[...a.ids,...b.ids].filter(i=>i!==x).map(i=>({a:x,b:i,k:a.k}))];
+  const x=[...a.ids][0];cfg.unir=[...(cfg.unir||[]),...[...a.ids,...b.ids].filter(i=>i!==x).map(i=>({a:x,b:i,k:a.k,t:Date.now()}))];
   if(nome)cfg.titulos[a.k]=nome;delete cfg.titulos[b.k];
   if(!fotos[a.k]&&fotos[b.k])gravarFoto(a.k,fotos[b.k]);
   gravarCfg();
@@ -249,14 +253,27 @@ function tema(){const c=/^#[0-9a-f]{6}$/i.test(cfg.cor||"")?cfg.cor:CORES[0][1],
 const aparencia=()=>`<details class="panel"><summary>🎨 Aparência</summary><div class="cores">${CORES.map(([n,c])=>`<button data-cor="${c}" style="background:${c}" aria-label="${n}" title="${n}" aria-pressed="${(cfg.cor||CORES[0][1])===c}"></button>`).join("")}<label>Outra <input type="color" id="cor" value="${esc(cfg.cor||CORES[0][1])}"></label></div></details>`;
 const SUB=["juntar","notas","adicionar"];
 const aba=()=>{const h=location.hash.slice(1);return SUB.includes(h)||ABAS.some(a=>a[0]===h)?h:"resumo"};
-const descartados=()=>{const l=[...Object.keys(cfg.naoAvisar||{}).map(k=>["naoAvisar",k,"Não avisar: "+k]),...Object.entries(cfg.adiar||{}).filter(([,d])=>d>Date.now()).map(([k])=>["adiar",k,"Lembrar depois: "+k]),...Object.keys(cfg.vistos||{}).map(k=>["vistos",k,"Conferido: "+k]),...Object.keys(cfg.conferido||{}).map(k=>["conferido",k,"Nome e foto conferidos: "+k])];
+function nomeador(){
+  const P=produtos(notas);
+  return k=>{const p=P.find(p=>p.k===k||p.ids.has(k)||p.compras.some(c=>"C:"+c.n.cnpj+"|"+c.it.c===k));return p?p.titulo:String(k).replace(/^\w:/,"")};
+}
+const descartados=()=>{const nm=nomeador(),l=[...Object.keys(cfg.naoAvisar||{}).map(k=>["naoAvisar",k,"Não avisar: "+nm(k)]),...Object.entries(cfg.adiar||{}).filter(([,d])=>d>Date.now()).map(([k])=>["adiar",k,"Lembrar depois: "+nm(k)]),...Object.keys(cfg.vistos||{}).map(k=>["vistos",k,"Conferido: "+nm(k)]),...Object.keys(cfg.conferido||{}).map(k=>["conferido",k,"Nome e foto conferidos: "+nm(k)])];
   return `<div class="panel"><h2>Avisos descartados</h2>${l.map(([t,k,r])=>`<div class="li"><span style="flex:1">${esc(r)}</span><button data-volta="${esc(JSON.stringify([t,k]))}">Voltar a avisar</button></div>`).join("")||'<p class="mut">Nenhum.</p>'}</div>`};
 const telaMais=()=>`<div class="panel"><h2>Mais</h2>${[["adicionar","Adicionar nota, backup e restauração"],["juntar","Organizar produtos"],["notas","Histórico de notas"]].map(([k,r])=>`<p><a class="btn" style="display:block" href="#${k}">${r}</a></p>`).join("")}</div>`+ajustes()+aparencia()+descartados();
-let pCache=null,tBusca=0;
+let pCache=null,tBusca=0,trava=null;
+async function manterTela(){
+  try{
+    if(modoMercado&&aba()==="lista"){if(!trava){trava=await navigator.wakeLock?.request("screen");trava?.addEventListener("release",()=>trava=null)}}
+    else await trava?.release();
+  }catch(e){}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)manterTela()});
 function render(){
   pCache=null;
   const f=document.activeElement,fid=f&&$("#view").contains(f)?f.id:"",ini=f?.selectionStart,fim=f?.selectionEnd;
   desenhar();
+  if(history.state?.s)history.replaceState({...history.state,sel,nota:notaSel,conf:confAberto},"");
+  manterTela();
   const n=fid&&document.getElementById(fid);
   if(n){n.focus({preventScroll:true});try{if(ini!=null)n.setSelectionRange(ini,fim)}catch(e){}}
 }

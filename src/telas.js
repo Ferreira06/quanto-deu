@@ -10,7 +10,7 @@ const vazio=()=>`<div class="panel"><h2>Nenhuma nota ainda</h2><p>Envie o PDF de
 function lembreteBackup(){
   const u=cfg.ultimoBkp,d=u?idade(u):null,novas=notas.filter(n=>!u||(n.imp||"")>u).length;
   if(u&&(!novas||d<30)&&novas<3)return "";
-  return `<div class="msg" id="lembrete">💾 ${u?`Último backup há ${d} dia(s), com ${novas} nota(s) nova(s) depois.`:"Você ainda não marcou nenhum backup neste app."} <a href="#adicionar">Fazer backup</a></div>`;
+  return `<div class="msg" id="lembrete">💾 ${u?`Último backup há ${d} dia(s), com ${novas} nota(s) nova(s) depois.`:"Você ainda não marcou nenhum backup neste app."} ${dl||!ONLINE?'<button id="bkp2">Baixar agora</button>':'<a href="#adicionar">Fazer backup</a>'}</div>`;
 }
 function telaResumo(){
   const L=noPeriodo(),P=produtos(L),total=soma(L,n=>n.total),itens=sum(L,n=>n.itens.length);
@@ -37,13 +37,17 @@ function telaResumo(){
 }
 
 let limite=30;
-function linhasProdutos(){
-  let P=produtos(noPeriodo()).filter(p=>(!busca||sa([p.titulo,p.det,...p.origs].join(" ")).includes(sa(busca)))&&(!catSel||p.cat===catSel));
+let semNome=false,novas=null,ordemNav=[];
+function listaFiltrada(){
+  const P=produtos(novas?notas:noPeriodo()).filter(p=>(!busca||sa([p.titulo,p.det,...p.origs].join(" ")).includes(sa(busca)))&&(!catSel||p.cat===catSel)&&(!semNome||(!p.sacola&&!cfg.titulos[p.k]))&&(!novas||p.compras.every(c=>novas.has(c.n.id))));
   const v=p=>Math.abs(p.ultimo/p.mediana-1),f={vezes:(a,b)=>b.vezes-a.vezes||b.gasto-a.gasto,gasto:(a,b)=>b.gasto-a.gasto,nome:(a,b)=>a.titulo.localeCompare(b.titulo),preco:(a,b)=>b.medio-a.medio,data:(a,b)=>b.compras.at(-1).data.localeCompare(a.compras.at(-1).data),var:(a,b)=>v(b)-v(a)};
-  const resto=P.length-limite;
-  return P.sort(f[ord]).slice(0,limite).map(p=>`<tr><td>${lkProd(p,`<br>${esc(p.cat)} · ${p.vezes}× · ${qtd(p.q)} ${p.un}`)}</td>
+  return P.sort(f[ord]);
+}
+function linhasProdutos(){
+  const P=listaFiltrada(),resto=P.length-limite;
+  return `<tr><td colspan="4" class="mut">${P.length} produto(s)</td></tr>`+(P.slice(0,limite).map(p=>`<tr><td>${lkProd(p,`<br>${esc(p.cat)} · ${p.vezes}× · ${qtd(p.q)} ${p.un}`)}</td>
   <td class="n" data-r="Último">${brl(p.ultimo)}<div class="mut">${dt(p.compras.at(-1).data)}</div></td>
-  <td class="n" data-r="Mediana">${brl(p.mediana)}</td><td data-r="Menor recente">${p.recentes[0]?`<span class="tagp">${brl(p.recentes[0].pu)}/${p.un}</span><div class="mut">${esc(p.recentes[0].loja)}<br>${dt(p.recentes[0].data)} · ${rotuloIdade(p.recentes[0].dias)}<br>${p.recentes.length} de ${p.lojas.size} mercado(s)</div>`:'<span class="mut">sem preço recente</span>'}</td></tr>`).join("")+(resto>0?`<tr><td colspan="4"><button id="vermais">Ver mais (${resto} restantes)</button></td></tr>`:"")||'<tr><td colspan="4">Nenhum produto com esse filtro.</td></tr>';
+  <td class="n" data-r="Mediana">${brl(p.mediana)}</td><td data-r="Menor recente">${p.recentes[0]?`<span class="tagp">${brl(p.recentes[0].pu)}/${p.un}</span><div class="mut">${esc(p.recentes[0].loja)}<br>${dt(p.recentes[0].data)} · ${rotuloIdade(p.recentes[0].dias)}<br>${p.recentes.length} de ${p.lojas.size} mercado(s)</div>`:'<span class="mut">sem preço recente</span>'}</td></tr>`).join("")+(resto>0?`<tr><td colspan="4"><button id="vermais">Ver mais (${resto} restantes)</button></td></tr>`:"")||'<tr><td colspan="4">Nenhum produto com esse filtro.</td></tr>');
 }
 function telaProdutos(){
   if(sel)return telaProduto();
@@ -51,6 +55,8 @@ function telaProdutos(){
   <input id="busca" type="search" placeholder="Buscar produto" aria-label="Buscar produto" value="${esc(busca)}">
   <select id="cat" aria-label="Categoria"><option value="">Todas as categorias</option>${CATS.map(c=>`<option ${c===catSel?"selected":""}>${c}</option>`).join("")}</select>
   <select id="ord" aria-label="Ordenar">${[["vezes","Mais comprados"],["gasto","Maior gasto"],["preco","Maior preço"],["nome","Nome"],["data","Mais recentes"],["var","Maior variação"]].map(([v,r])=>`<option value="${v}" ${v===ord?"selected":""}>${r}</option>`).join("")}</select>
+  <label style="grid-column:1/-1"><input type="checkbox" id="semnome" style="width:auto" ${semNome?"checked":""}> Só nomes que não revisei</label>
+  ${novas?'<p><button id="tirarnovas">Mostrando só os produtos novos ✕</button></p>':""}
   ${ONLINE?"":`<p><button id="fotos">${buscando?"Parar busca de fotos":"Buscar fotos que faltam"}</button> <span class="mut" id="prog">${esc(buscando||"Usa o Open Food Facts e envia só o código de barras.")}</span></p>`}</div>
   <div class="scroll"><table class="cartoes"><thead><tr><th>Produto</th><th class="n">Último</th><th class="n">Mediana</th><th>Menor recente</th></tr></thead><tbody id="tb">${linhasProdutos()}</tbody></table></div></div>`;
 }
@@ -112,7 +118,8 @@ function telaProduto(){
   if(!p){sel=null;return telaProdutos()}
   const v=p.porNota.map(c=>c.pu),pts=todos.filter(x=>x.k!==p.k).map(x=>({x,v:semelhanca(p,x)})).sort((a,b)=>b.v-a.v||a.x.titulo.localeCompare(b.x.titulo));
   const op=o=>`<option value="${esc(o.x.k)}">${esc(o.x.titulo)} (${esc(o.x.k)})</option>`,prov=pts.filter(o=>o.v>=.45).slice(0,8);
-  return `<p><button id="voltar">← Produtos</button></p><div class="prod">${thumb(p,"g")}<div><h2>${esc(p.titulo)}</h2><p class="mut">${esc(p.det)}<br>Histórico completo, de todos os meses</p><button class="pri" data-add="${esc(p.k)}">${naLista(p.k)?"Já está na lista":"Adicionar à lista"}</button></div></div><br>
+  const i=ordemNav.indexOf(p.k),viz=(d,r)=>`<button data-viz="${d}" ${i<0||!ordemNav[i+d]?"disabled":""}>${r}</button>`;
+  return `<p class="row" style="justify-content:flex-start"><button id="voltar">← Voltar</button>${viz(-1,"‹ Anterior")}${viz(1,"Próximo ›")}${i<0?"":`<span class="mut">${i+1} de ${ordemNav.length}</span>`}</p><div class="prod">${thumb(p,"g")}<div><h2>${esc(p.titulo)}</h2><p class="mut">${esc(p.det)}<br>Histórico completo, de todos os meses</p><button class="pri" data-add="${esc(p.k)}">${naLista(p.k)?"Já está na lista":"Adicionar à lista"}</button></div></div><br>
   <p class="row abas" style="justify-content:flex-start">${[["Preços",0],["Configurar item",1]].map(([r,v])=>`<button data-abaitem="${v}" class="${+confAberto===v?"pri":""}" aria-pressed="${+confAberto===v}">${r}</button>`).join("")}</p>
   <div ${confAberto?"hidden":""}><div class="kpis"><div class="kpi"><small>Último preço</small><b>${brl(p.ultimo)}</b><small>por ${p.un} · ${dt(p.compras.at(-1).data)}${p.base?` · ${brl(p.base.v)}/${p.base.u}`:""}${p.porPacote?` · ${brl(p.porPacote.v)}/${p.porPacote.u}`:""}</small></div>
   <div class="kpi"><small>Mediana histórica</small><b>${brl(p.mediana)}</b><small>por ${p.un}</small></div>
@@ -127,6 +134,7 @@ function telaProduto(){
   <section class="panel"><h3>Dados do produto</h3>
   <label class="campo">Nome<input id="pnome" value="${esc(p.titulo)}"></label>
   <p class="mut dica">Nome vindo de: ${p.origemNome}${p.recusado?`. Recusado por não combinar com a nota: “${esc(p.recusado)}”`:""}</p>
+  ${cfg.titulos[p.k]?"":'<p><button id="nomeok">O nome está certo</button></p>'}
   <div class="duas"><label class="campo">Categoria<select id="pcat">${CATS.map(c=>`<option ${c===p.cat?"selected":""}>${c}</option>`).join("")}</select></label>
   <label class="campo">Família (substitutos)<input id="pfam" value="${esc(cfg.familias?.[p.k]||"")}" placeholder="Opcional"></label></div></section>
   <section class="panel"><h3>Foto</h3>
@@ -140,7 +148,7 @@ function telaProduto(){
   ${p.lojas.size>1?`<p>Separar as compras de um mercado:</p><div class="chips">${[...p.lojas].map(([lk,l])=>`<button data-separa="${esc(lk)}">${esc(l.loja)}</button>`).join("")}</div>`:""}
   ${p.manual?'<p><button id="separar">Separar o que você juntou</button></p>':""}</details></div>`;
 }
-const abertos={juntar:false,info:false,url:false};
+const abertos={pares:false,lojas:false,juntar:false,info:false,url:false};
 document.addEventListener("toggle",e=>{const k=e.target.dataset?.abre;if(k)abertos[k]=e.target.open},true);
 let confAberto=false;
 const origemFoto=u=>/openfoodfacts/.test(u)?"Imagem: Open Food Facts, licença CC BY-SA.":/^data:/.test(u)?"Imagem: foto enviada por você.":"Imagem: endereço informado ("+esc(u.split("/")[2]||"")+").";
@@ -186,16 +194,20 @@ function telaMercados(){
   const geral=`<div class="panel hero"><h2>Melhor mercado geral</h2>${lider?`<div class="big">${esc(nome(lider[0]))}</div><p>Mais barato em ${lider[1]} de ${bons.length} comparação(ões) com dados suficientes, entre ${L.length} mercados. Cada uma vale só para os produtos em comum.</p>${bons.map(r=>`<p>${esc(nome(r.a))} × ${esc(nome(r.b))}: ${r.itens.length} de ${r.total} produtos (${r.cobertura.toFixed(0)}%), ${dt(r.de)} a ${dt(r.ate)}</p>`).join("")}`:`<p>Dados insuficientes: ${bons.length} comparação(ões) com amostra suficiente (produtos em comum), entre ${L.length} mercados. São precisas pelo menos 2.</p>`}</div>`;
   return geral+`<div class="panel"><h2>Comparar cestas</h2><p class="mut">Último preço de cada mercado nos últimos ${janela()} dias. O filtro de período não vale aqui.</p>${comp}
   <p><a href="#mais">Ajustar limites</a></p></div>
-  ${pares.length?`<div class="panel"><h2>Todos os pares</h2>${pares.map(r=>`<h3 style="margin-top:12px">${esc(nome(r.a))} × ${esc(nome(r.b))}</h3>${resultado(r,nome(r.a),nome(r.b))}`).join("")}</div>`:""}
-  <div class="grid">${L.map(m=>`<div class="panel"><h3>${ponto(m.k)}${esc(m.nome)}</h3><p class="mut">${esc(m.end)}<br>${m.cnpj?"CNPJ "+esc(m.cnpj):""}</p>
+  ${pares.length?`<details class="panel" data-abre="pares" ${abertos.pares?"open":""}><summary><b>Todos os pares (${pares.length})</b></summary>${pares.map(r=>`<h3 style="margin-top:12px">${esc(nome(r.a))} × ${esc(nome(r.b))}</h3>${resultado(r,nome(r.a),nome(r.b))}`).join("")}</details>`:""}
+  <details class="panel" data-abre="lojas" ${abertos.lojas?"open":""}><summary><b>Mercados e apelidos (${L.length})</b></summary><div class="grid">${L.map(m=>`<div class="panel"><h3>${ponto(m.k)}${esc(m.nome)}</h3><p class="mut">${esc(m.end)}<br>${m.cnpj?"CNPJ "+esc(m.cnpj):""}</p>
   <p><b>${brl(m.t)}</b> em ${m.q} compra(s) · média ${brl(m.t/m.q)}<br>Última: ${dt(m.ult)}</p>
-  ${m.cnpj?`<label class="mut">Apelido <input data-loja="${esc(m.cnpj)}" id="ap-${esc(m.cnpj.replace(/\D/g,""))}" value="${esc(cfg.lojas[m.cnpj]||"")}" placeholder="Ex.: Muffato Centro"></label>`:""}</div>`).join("")}</div>`;
+  ${m.cnpj?`<label class="mut">Apelido <input data-loja="${esc(m.cnpj)}" id="ap-${esc(m.cnpj.replace(/\D/g,""))}" value="${esc(cfg.lojas[m.cnpj]||"")}" placeholder="Ex.: Muffato Centro"></label>`:""}</div>`).join("")}</div></details>`;
 }
 
-let notaSel=null,confirma=null;
+let notaSel=null,confirma=null,filtroLoja="";
 function telaNotas(){
   const n=notas.find(x=>x.id===notaSel);
-  if(!n)return `<div class="panel"><div class="scroll"><table><tr><th>Data</th><th>Mercado</th><th class="n">Itens</th><th class="n">Total</th></tr>${[...noPeriodo()].sort((a,b)=>b.data.localeCompare(a.data)).map(n=>`<tr><td><button class="lk" data-nota="${esc(n.id)}">${dt(n.data)}</button></td><td>${ponto(chaveLoja(n))}${esc(loja(n))}</td><td class="n">${n.itens.length}</td><td class="n">${brl(n.total)}</td></tr>`).join("")}</table></div></div>`;
+  if(!n){
+    const lojas=new Map(notas.map(x=>[chaveLoja(x),loja(x)]));
+    const L=noPeriodo().filter(x=>!filtroLoja||chaveLoja(x)===filtroLoja).sort((a,b)=>b.data.localeCompare(a.data));
+    return `<div class="panel"><p><select id="fmerc" aria-label="Mercado"><option value="">Todos os mercados</option>${[...lojas].map(([k,v])=>`<option value="${esc(k)}" ${k===filtroLoja?"selected":""}>${esc(v)}</option>`).join("")}</select></p>${[...new Set(L.map(x=>x.data.slice(0,7)))].map(m=>{const l=L.filter(x=>x.data.startsWith(m));return `<h3>${nomeMes(m)} · ${brl(soma(l,x=>x.total))}</h3><div class="scroll"><table>${l.map(n=>`<tr><td><button class="lk" data-nota="${esc(n.id)}">${dt(n.data)}</button></td><td>${ponto(chaveLoja(n))}${esc(loja(n))}</td><td class="n">${n.itens.length} itens</td><td class="n">${brl(n.total)}</td></tr>`).join("")}</table></div>`}).join("")||'<p class="mut">Nenhuma nota.</p>'}</div>`;
+  }
   const P=produtos(notas),mapa=new Map();P.forEach(p=>p.compras.forEach(c=>mapa.set(c.it,p)));
   const cats=new Map();n.itens.forEach(i=>{const c=mapa.get(i).cat;cats.set(c,soma([cats.get(c),i.t],v=>v))});
   const aviso=conferir(n);

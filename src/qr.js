@@ -32,14 +32,16 @@ function telaFila(){
   <p class="mut" role="status">${esc(qrAviso)}</p>
   ${celular()&&F.length?`<h3>${F.length} na fila</h3>`:""}${F.map(cartao).join("")||'<p class="mut">Nenhuma nota pendente.</p>'}</div>`;
 }
-function fecharCamera(){
+function fecharCamera(semVoltar){
   if(!camera)return;camera.vivo=false;camera.fluxo?.getTracks().forEach(t=>t.stop());camera.el.remove();camera=null;
+  if(!semVoltar&&history.state?.cam)history.back();
 }
 async function abrirCamera(){
   fecharCamera();
   const el=document.createElement("div");el.className="camera";
   el.innerHTML='<video playsinline muted></video><p>Aponte para o QR Code da nota</p><button>Cancelar</button>';
-  el.querySelector("button").onclick=fecharCamera;document.body.append(el);
+  el.querySelector("button").onclick=()=>fecharCamera();
+  history.replaceState(retrato(),"");history.pushState({...retrato(),cam:1},"");document.body.append(el);
   const c=camera={el,vivo:true};
   try{
     // leitor nativo (Chrome no Android) quando existe; senão, jsQR
