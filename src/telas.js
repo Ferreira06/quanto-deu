@@ -45,7 +45,7 @@ function listaFiltrada(){
 }
 function linhasProdutos(){
   const P=listaFiltrada(),resto=P.length-limite;
-  return `<tr><td colspan="4" class="mut">${P.length} produto(s)</td></tr>`+(P.slice(0,limite).map(p=>`<tr><td>${lkProd(p,`<br>${esc(p.cat)} · ${p.vezes}× · ${qtd(p.q)} ${p.un}`)}</td>
+  return `<tr class="contagem"><td colspan="4" class="mut">${P.length} produto(s)</td></tr>`+(P.slice(0,limite).map(p=>`<tr><td>${lkProd(p,`<br>${esc(p.cat)} · ${p.vezes}× · ${qtd(p.q)} ${p.un}`)}</td>
   <td class="n" data-r="Último">${brl(p.ultimo)}<div class="mut">${dt(p.compras.at(-1).data)}</div></td>
   <td class="n" data-r="Mediana">${brl(p.mediana)}</td><td data-r="Menor recente">${p.recentes[0]?`<span class="tagp">${brl(p.recentes[0].pu)}/${p.un}</span><div class="mut">${esc(p.recentes[0].loja)}<br>${dt(p.recentes[0].data)} · ${rotuloIdade(p.recentes[0].dias)}<br>${p.recentes.length} de ${p.lojas.size} mercado(s)</div>`:'<span class="mut">sem preço recente</span>'}</td></tr>`).join("")+(resto>0?`<tr><td colspan="4"><button id="vermais">Ver mais (${resto} restantes)</button></td></tr>`:"")||'<tr><td colspan="4">Nenhum produto com esse filtro.</td></tr>');
 }
